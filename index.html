@@ -187,9 +187,9 @@
           <span data-i="health">Если у вас аллергия, гормональный сбой или беременность, пожалуйста, предупредите мастера заранее.</span>
         </div>
         <ul class="rules body-6 muted">
-          <li data-i="r1">Приём пн–пт с 13:00 до 19:00.</li>
-          <li data-i="r2">Запись открыта с завтрашнего дня и на 2 недели вперёд.</li>
-          <li data-i="r3">Если планы изменились, предупредите не позже чем за 4 часа.</li>
+          <li data-i="r1">Приём пн–пт с 13:00 до 19:00, в некоторые субботы тоже.</li>
+          <li id="r2"></li>
+          <li data-i="r3">Если планы изменились, предупредите не позже чем за 10 часов.</li>
         </ul>
         <p class="form-err body-6" id="formErr" role="alert" hidden></p>
       </section>
@@ -228,11 +228,11 @@ const T = {
     s1:'Процедура', s2:'Депиляция', s3:'День и время', s4:'Ваши данные',
     name:'Имя', phone:'Телефон (WhatsApp)', source:'Откуда вы узнали обо мне?',
     health:'Если у вас аллергия, гормональный сбой или беременность, пожалуйста, предупредите мастера заранее.',
-    r1:'Приём пн–пт с 13:00 до 19:00.', r2:'Запись открыта с завтрашнего дня и на 2 недели вперёд.', r3:'Если планы изменились, предупредите не позже чем за 4 часа.',
+    r1:'Приём пн–пт с 13:00 до 19:00, в некоторые субботы тоже.', r2:d=>'Запись открыта с завтрашнего дня до '+d+'.', r3:'Если планы изменились, предупредите не позже чем за 10 часов.',
     pick:'Выберите процедуру', book:'Записаться', booking:'Записываем…', min:'мин',
     depilMeta:'10 мин за зону, 1–3 зоны', perZone:'10 ₾ / зона', noDepil:'Не нужна',
     hintOnly:'10 ₾ и 10 минут за каждую зону.', hintWith:'К процедуре: +10 ₾ за зону, по времени дольше не будет.',
-    pickDay:'Выберите день, чтобы увидеть свободное время.', full:'На ближайшие 2 недели всё занято. Загляните позже, окна появляются каждый день.',
+    pickDay:'Выберите день, чтобы увидеть свободное время.', full:'Свободного времени пока нет. Загляните позже или напишите мне в Instagram.',
     busy:', всё занято', at:' в ', zone:z=>z+' '+(z===1?'зона':'зоны'), depilT:'Депиляция', plusDepil:' + депиляция, ',
     eName:'Напишите, как к вам обращаться.', ePhone:'Укажите номер полностью, например +995 555 12 34 56.',
     taken:'Это время только что заняли. Выберите другое, список обновлён.', bad_date:'На этот день запись уже недоступна. Выберите другой день.',
@@ -251,11 +251,11 @@ const T = {
     s1:'Treatment', s2:'Hair removal', s3:'Day and time', s4:'Your details',
     name:'Name', phone:'Phone (WhatsApp)', source:'How did you hear about me?',
     health:'If you have allergies, a hormonal imbalance or are pregnant, please let the master know in advance.',
-    r1:'Open Mon to Fri, 13:00 to 19:00.', r2:'Booking opens from tomorrow and up to 2 weeks ahead.', r3:'If your plans change, please let me know at least 4 hours in advance.',
+    r1:'Open Mon to Fri, 13:00 to 19:00, and on some Saturdays.', r2:d=>'Booking is open from tomorrow until '+d+'.', r3:'If your plans change, please let me know at least 10 hours in advance.',
     pick:'Choose a treatment', book:'Book now', booking:'Booking…', min:'min',
     depilMeta:'10 min per zone, 1 to 3 zones', perZone:'10 ₾ / zone', noDepil:'Not needed',
     hintOnly:'10 ₾ and 10 minutes per zone.', hintWith:'With a treatment: +10 ₾ per zone, no extra time.',
-    pickDay:'Choose a day to see free times.', full:'Everything is booked for the next 2 weeks. New slots open every day, please check back later.',
+    pickDay:'Choose a day to see free times.', full:'No free slots right now. Please check back later or message me on Instagram.',
     busy:', fully booked', at:' at ', zone:z=>z+(z===1?' zone':' zones'), depilT:'Hair removal', plusDepil:' + hair removal, ',
     eName:'Please enter your name.', ePhone:'Please enter the full number, for example +995 555 12 34 56.',
     taken:'This time was just booked. Please choose another one, the list is updated.', bad_date:'This day is no longer available. Please choose another day.',
@@ -289,14 +289,8 @@ function quote() {
   if (s.depilOnly) return { price: st.zones * R.DEPIL_PRICE, min: st.zones * R.DEPIL_MIN, title: t('depilT') + ', ' + t('zone')(st.zones) };
   return { price: s.price + st.zones * R.DEPIL_PRICE, min: s.min, title: svcName(s) + (st.zones ? t('plusDepil') + t('zone')(st.zones) : '') };
 }
-function freeStarts(busy, dur) {
-  const R = DATA.rules, out = [];
-  for (let x = R.FIRST; x <= R.LAST; x += R.STEP) {
-    const end = x + dur;
-    if (busy.some(b => b[0] < end && x < b[1])) continue;
-    out.push(x);
-  }
-  return out;
+function freeStarts(day, dur) {
+  return day.starts.filter(x => !day.busy.some(b => b[0] < x + dur && x < b[1]));
 }
 
 /* ───── язык ───── */
@@ -308,6 +302,7 @@ function applyLang() {
   $('mapLink').href = MAPS;
   $('submit').textContent = t('book');
   renderSources();
+  if (DATA && DATA.days.length) $('r2').textContent = t('r2')(fmtDate(DATA.days[DATA.days.length-1].date, true));
   if (DATA) { renderServices(); if (st.svc) { renderZones(); renderDates(); } }
   update();
 }
@@ -315,7 +310,7 @@ document.querySelectorAll('.lang button').forEach(b => b.onclick = () => { LANG 
 
 /* ───── загрузка ───── */
 function demoData() {
-  const R = { FIRST: 780, LAST: 1080, STEP: 30, DEPIL_PRICE: 10, DEPIL_MIN: 10, DEPIL_MAX: 3 };
+  const R = { DEPIL_PRICE: 10, DEPIL_MIN: 10, DEPIL_MAX: 3 };
   const services = [
     { id:'brow_corr', cat:'Брови', catEn:'Brows', name:'Коррекция бровей', en:'Brow shaping', price:25, min:30 },
     { id:'lash_lam_tint', cat:'Ресницы', catEn:'Lashes', name:'Ламинирование + окрашивание ресниц', en:'Lash lift + tint', price:80, min:90 },
@@ -327,7 +322,7 @@ function demoData() {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
     if (d.getDay() === 0 || d.getDay() === 6) continue;
     const ds = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
-    days.push({ date: ds, busy: i % 5 === 3 ? [[0,1440]] : [[810,870]] });
+    days.push({ date: ds, busy: i % 5 === 3 ? [[0,1440]] : [[810,870]], starts: [780,810,840,870,900,930,960,990,1020,1050,1080] });
   }
   return { ok: true, services, rules: R, days, bot: '' };
 }
@@ -387,7 +382,7 @@ function renderDates() {
   const q = quote(); const box = $('dates'); box.innerHTML = '';
   let ok = false;
   DATA.days.forEach(d => {
-    const free = freeStarts(d.busy, q.min);
+    const free = freeStarts(d, q.min);
     const p = parseYmd(d.date);
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'chip';
@@ -406,12 +401,12 @@ function renderDates() {
 function renderTimes() {
   const box = $('timesWrap');
   if (!st.date) {
-    const anyFree = DATA.days.some(d => freeStarts(d.busy, quote().min).length);
+    const anyFree = DATA.days.some(d => freeStarts(d, quote().min).length);
     box.innerHTML = anyFree ? `<p class="body-6 muted">${t('pickDay')}</p>` : `<div class="empty body-6 muted">${t('full')}</div>`;
     st.time = null; hide('contactStep'); return;
   }
   const day = DATA.days.find(d => d.date === st.date);
-  const free = freeStarts(day.busy, quote().min);
+  const free = freeStarts(day, quote().min);
   if (!free.includes(st.time)) st.time = null;
   const grid = document.createElement('div'); grid.className = 'times'; grid.setAttribute('role','group');
   free.forEach(x => {
@@ -509,7 +504,7 @@ applyLang();
 (async () => {
   try {
     DATA = await load();
-    renderServices(); update();
+    renderServices(); applyLang();
   } catch (e) {
     $('services').innerHTML = `<div class="empty body-6 muted">${t('eLoad')}</div>`;
   }
