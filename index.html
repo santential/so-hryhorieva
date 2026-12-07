@@ -291,6 +291,7 @@
       <!-- шаг 1 -->
       <div id="v1" class="view">
         <div id="cats"></div>
+        <div class="note" id="comboNote" hidden></div>
         <div class="card addon" id="addon" hidden>
           <h3 id="addonTitle"></h3>
           <p id="addonHint"></p>
@@ -412,7 +413,7 @@ const T = {
     r3:'Если планы изменились, предупредите не позже чем за 10 часов.', r4:'Напоминание о визите приходит только в Telegram: после записи откройте бота и нажмите «Старт».',
     cta1:'Выбрать время', cta2:'Продолжить', cta3:'Подтвердить запись', booking:'Записываем…',
     hint1:'Выберите процедуру', hint2:'Выберите дату и время',
-    yourBooking:'Ваша запись', chosen:'Выбрано: ', min:'мин', perZone:'10 ₾ / зона', depilMeta:'10 мин за зону',
+    yourBooking:'Ваша запись', chosen:'Выбрано: ', comboNote:(p,f)=>'Вместе это комплекс: '+p+' ₾ вместо '+f+' ₾.', min:'мин', perZone:'10 ₾ / зона', depilMeta:'10 мин за зону',
     addonWith:'Добавить депиляцию?', addonWithHint:'+10 ₾ за зону, по времени дольше не будет.', addonOnly:'Сколько зон?', addonOnlyHint:'10 ₾ и 10 минут за каждую зону.',
     noDepil:'Не нужна', zone:z=>z+' '+(z===1?'зона':'зоны'), depilT:'Депиляция', plusDepil:' + депиляция, ',
     full:'Свободного времени пока нет. Загляните позже или напишите мне в Instagram.', dayFull:'В этот день всё занято. Выберите другой день.',
@@ -444,7 +445,7 @@ const T = {
     r3:'If your plans change, please let me know at least 10 hours in advance.', r4:'Visit reminders come only via Telegram: after booking, open the bot and tap Start.',
     cta1:'Choose a time', cta2:'Continue', cta3:'Confirm booking', booking:'Booking…',
     hint1:'Choose a treatment', hint2:'Choose a date and time',
-    yourBooking:'Your booking', chosen:'Selected: ', min:'min', perZone:'10 ₾ / zone', depilMeta:'10 min per zone',
+    yourBooking:'Your booking', chosen:'Selected: ', comboNote:(p,f)=>'Together this is a combo: '+p+' ₾ instead of '+f+' ₾.', min:'min', perZone:'10 ₾ / zone', depilMeta:'10 min per zone',
     addonWith:'Add hair removal?', addonWithHint:'+10 ₾ per zone, no extra time.', addonOnly:'How many zones?', addonOnlyHint:'10 ₾ and 10 minutes per zone.',
     noDepil:'No, thanks', zone:z=>z+(z===1?' zone':' zones'), depilT:'Hair removal', plusDepil:' + hair removal, ',
     full:'No free slots right now. Please check back later or message me on Instagram.', dayFull:'This day is fully booked. Please choose another day.',
@@ -473,7 +474,7 @@ const t = k => T[LANG][k];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 let DATA = null;
-const st = { step: 1, svc: null, zones: 0, date: null, time: null, source: '', open: { 'Брови': true }, cal: false, sending: false };
+const st = { step: 1, svcs: [], zones: 0, date: null, time: null, source: '', open: { 'Брови': true }, cal: false, sending: false };
 
 const hhmm = m => String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0');
 const parseYmd = s => { const [y,m,d] = s.split('-').map(Number); return { y, m, d, wd: new Date(Date.UTC(y,m-1,d)).getUTCDay() }; };
@@ -482,11 +483,28 @@ const svcName = s => LANG === 'en' ? s.en : s.name;
 const svcOf = id => DATA && DATA.services.find(x => x.id === id);
 const durText = m => m + t('m');
 
+/* комплексы: если выбраны все части — цена и время комплекса (так же считает сервер) */
+const COMBOS = [
+  { id: 'combo_2', parts: ['lash_lam_tint', 'brow_lam_corr_tint'] },
+  { id: 'combo_1', parts: ['lash_lam_tint', 'brow_corr_tint'] },
+];
+function procs() {
+  let p = st.svcs.slice();
+  COMBOS.forEach(c => { if (c.parts.every(x => p.includes(x))) p = p.filter(x => !c.parts.includes(x)).concat([c.id]); });
+  return DATA.services.filter(x => p.includes(x.id));
+}
 function quote() {
-  const s = svcOf(st.svc); if (!s) return null;
-  const R = DATA.rules;
-  if (s.depilOnly) return { price: st.zones * R.DEPIL_PRICE, min: st.zones * R.DEPIL_MIN, title: t('depilT') + ', ' + t('zone')(st.zones) };
-  return { price: s.price + st.zones * R.DEPIL_PRICE, min: s.min, title: svcName(s) + (st.zones ? t('plusDepil') + t('zone')(st.zones) : '') };
+  if (!DATA) return null;
+  const R = DATA.rules, list = procs();
+  if (!list.length) {
+    if (st.zones < 1) return null;
+    return { price: st.zones * R.DEPIL_PRICE, min: st.zones * R.DEPIL_MIN, title: t('depilT') + ', ' + t('zone')(st.zones), full: 0 };
+  }
+  const sum = k => list.reduce((a, x) => a + x[k], 0);
+  const full = DATA.services.filter(x => st.svcs.includes(x.id)).reduce((a, x) => a + x.price, 0) + st.zones * R.DEPIL_PRICE;
+  const price = sum('price') + st.zones * R.DEPIL_PRICE;
+  return { price, min: sum('min'), full: full > price ? full : 0,
+           title: list.map(svcName).join(' + ') + (st.zones ? t('plusDepil') + t('zone')(st.zones) : '') };
 }
 const freeStarts = (day, dur) => day.starts.filter(x => !day.busy.some(b => b[0] < x + dur && x < b[1]));
 
@@ -505,7 +523,7 @@ document.querySelectorAll('.lang button').forEach(b => b.onclick = () => { LANG 
 
 /* ───── шаги ───── */
 function canGo(n) {
-  if (n >= 2 && !st.svc) return false;
+  if (n >= 2 && !quote()) return false;
   if (n >= 3 && !(st.date && st.time !== null)) return false;
   return true;
 }
@@ -568,7 +586,7 @@ function renderCats() {
     const el = document.createElement('section');
     el.className = 'card acc'; el.dataset.open = open;
     const bodyId = 'acc-' + c.items[0].id;
-    const sel = c.items.some(s => s.id === st.svc);
+    const sel = c.items.some(isChecked);
     el.innerHTML = `
       <button class="acc-head" type="button" aria-expanded="${open}" aria-controls="${bodyId}">
         <span class="ico" aria-hidden="true">${ICONS[c.key] || ''}</span>
@@ -576,12 +594,12 @@ function renderCats() {
         ${sel && !open ? `<span class="cnt" aria-hidden="true">${SVG.check}</span>` : ''}
         ${SVG.chev}
       </button>
-      <div class="acc-body" id="${bodyId}"><div class="acc-inner"><div class="acc-list" role="radiogroup"></div></div></div>`;
+      <div class="acc-body" id="${bodyId}"><div class="acc-inner"><div class="acc-list" role="group"></div></div></div>`;
     el.querySelector('.acc-head').onclick = () => { st.open[c.key] = !st.open[c.key]; renderCats(); };
     const list = el.querySelector('.acc-list');
     c.items.forEach(s => {
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'svc'; b.dataset.id = s.id; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', st.svc === s.id);
+      b.type = 'button'; b.className = 'svc'; b.dataset.id = s.id; b.setAttribute('role', 'checkbox'); b.setAttribute('aria-checked', isChecked(s));
       if (!open) b.tabIndex = -1;
       const dur = s.depilOnly ? t('depilMeta') : durText(s.min);
       const price = s.depilOnly ? t('perZone') : s.price + ' ₾';
@@ -594,34 +612,35 @@ function renderCats() {
   });
 }
 
+const isChecked = svc => svc.depilOnly ? st.zones > 0 : st.svcs.includes(svc.id);
+function markChecked() {
+  document.querySelectorAll('.svc').forEach(b => b.setAttribute('aria-checked', isChecked(svcOf(b.dataset.id))));
+}
+
+/** клик по услуге: добавить или убрать (можно выбрать несколько) */
 function pickService(id) {
-  const s = svcOf(id), prev = svcOf(st.svc);
-  if (st.svc === id) {   // повторный клик — снять выбор
-    st.svc = null; st.zones = 0;
-    document.querySelectorAll('.svc').forEach(b => b.setAttribute('aria-checked', false));
-    renderAddon(); renderSide(); renderCta();
-    return;
-  }
-  st.svc = id;
-  if (s.depilOnly) st.zones = Math.max(1, st.zones);
-  else if (prev && prev.depilOnly) st.zones = 0;
-  document.querySelectorAll('.svc').forEach(b => b.setAttribute('aria-checked', b.dataset.id === id));
-  validateSelection(); renderAddon(); renderSide(); renderCta();
+  if (svcOf(id).depilOnly) st.zones = st.zones > 0 ? 0 : 1;
+  else { const i = st.svcs.indexOf(id); if (i >= 0) st.svcs.splice(i, 1); else st.svcs.push(id); }
+  markChecked(); validateSelection(); renderAddon(); renderSide(); renderCta();
 }
 
 function renderAddon() {
-  const s = svcOf(st.svc);
-  $('addon').hidden = !s;
-  if (!s) return;
-  $('addonTitle').textContent = s.depilOnly ? t('addonOnly') : t('addonWith');
-  $('addonHint').textContent = s.depilOnly ? t('addonOnlyHint') : t('addonWithHint');
+  const q = quote();
+  $('addon').hidden = !q;
+  const cn = $('comboNote');
+  cn.hidden = !(q && q.full);
+  if (q && q.full) cn.textContent = t('comboNote')(q.price, q.full);
+  if (!q) return;
+  const only = !st.svcs.length;
+  $('addonTitle').textContent = only ? t('addonOnly') : t('addonWith');
+  $('addonHint').textContent = only ? t('addonOnlyHint') : t('addonWithHint');
   const box = $('zones'); box.innerHTML = '';
-  (s.depilOnly ? [1,2,3] : [0,1,2,3]).forEach(z => {
+  (only ? [1,2,3] : [0,1,2,3]).forEach(z => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'chip';
     b.textContent = z === 0 ? t('noDepil') : t('zone')(z);
     b.setAttribute('aria-pressed', st.zones === z);
-    b.onclick = () => { st.zones = z; validateSelection(); renderAddon(); renderSide(); renderCta(); };
+    b.onclick = () => { st.zones = z; markChecked(); validateSelection(); renderAddon(); renderSide(); renderCta(); };
     box.appendChild(b);
   });
 }
@@ -768,7 +787,7 @@ async function submit() {
   if (st.sending || st.time === null) return;
   if (!validate()) { (document.querySelector('[aria-invalid="true"]') || $('name')).focus(); return; }
   st.sending = true; renderCta(); $('formErr').hidden = true;
-  const body = { action: 'book', service: st.svc, zones: st.zones, date: st.date, time: st.time,
+  const body = { action: 'book', services: st.svcs.concat(st.zones ? ['depil'] : []), zones: st.zones, date: st.date, time: st.time,
                  name: $('name').value.trim(), phone: $('phone').value, instagram: igNick(), comment: $('comment').value.trim(),
                  source: st.source, lang: LANG };
   try {
