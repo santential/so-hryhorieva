@@ -576,6 +576,12 @@ function renderCats() {
 
 function pickService(id) {
   const s = svcOf(id), prev = svcOf(st.svc);
+  if (st.svc === id) {   // повторный клик — снять выбор
+    st.svc = null; st.zones = 0;
+    document.querySelectorAll('.svc').forEach(b => b.setAttribute('aria-checked', false));
+    renderAddon(); renderSide(); renderCta();
+    return;
+  }
   st.svc = id;
   if (s.depilOnly) st.zones = Math.max(1, st.zones);
   else if (prev && prev.depilOnly) st.zones = 0;
