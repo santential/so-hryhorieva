@@ -168,6 +168,12 @@
   .field .opt{color:var(--muted);font-weight:400}
   .field input{width:100%;height:52px;padding:0 16px;border:1px solid var(--line);border-radius:14px;background:#fff;font-size:16px;
                transition:border-color var(--t) var(--ease)}
+  .field textarea{width:100%;min-height:88px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:#fff;font:inherit;font-size:16px;line-height:22px;resize:vertical;
+                  transition:border-color var(--t) var(--ease)}
+  .field textarea:focus{outline:none;border-color:var(--accent)}
+  .ig-wrap{position:relative}
+  .ig-wrap .ig-at{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none}
+  .ig-wrap input{padding-left:34px}
   .field input:focus{outline:none;border-color:var(--accent)}
   .field input[aria-invalid="true"]{border-color:var(--error)}
   .err{color:var(--error);margin-top:6px;font-size:12px;line-height:16px}
@@ -317,13 +323,24 @@
             <div class="err" id="nameErr"></div>
           </div>
           <div class="field">
-            <label for="phone" data-i="phone">Телефон (WhatsApp)</label>
-            <input id="phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="+995 5__ ___ ___" required enterkeyhint="done">
+            <label for="phone" data-i="phone">Телефон (Telegram)</label>
+            <input id="phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="+995 5__ ___ ___" required enterkeyhint="next">
             <div class="err" id="phoneErr"></div>
+          </div>
+          <div class="field">
+            <label for="ig" data-i="ig">Instagram</label>
+            <div class="ig-wrap"><span class="ig-at" aria-hidden="true">@</span>
+              <input id="ig" name="instagram" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60" required enterkeyhint="next" data-ph="igPh">
+            </div>
+            <div class="err" id="igErr"></div>
           </div>
           <div class="field">
             <span class="lbl"><span data-i="source">Откуда вы узнали обо мне?</span> <span class="opt" data-i="optional">· по желанию</span></span>
             <div class="chips" id="sources" role="group" style="margin-top:0"></div>
+          </div>
+          <div class="field">
+            <label for="comment"><span data-i="comment">Комментарий</span> <span class="opt" data-i="optional">· по желанию</span></label>
+            <textarea id="comment" name="comment" rows="3" maxlength="300" data-ph="commentPh"></textarea>
           </div>
           <div class="note">
             <svg width="16" height="16" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M128 24a104 104 0 1 0 104 104A104.11 104.11 0 0 0 128 24Zm-8 56a8 8 0 0 1 16 0v56a8 8 0 0 1-16 0Zm8 104a12 12 0 1 1 12-12 12 12 0 0 1-12 12Z"/></svg>
@@ -388,7 +405,8 @@ const T = {
     skip:'Перейти к записи', back:'Назад', h1:'Запись на брови и ресницы', sub:'Выберите процедуру и удобное время. Подтверждение придёт сразу.',
     st1:'Услуга', st2:'Время', st3:'Контакты', title2:'Дата и время', title3:'Ваши контакты',
     date:'Дата', time:'Время', calendar:'Календарь', hideCal:'Скрыть',
-    name:'Имя', phone:'Телефон (WhatsApp)', source:'Откуда вы узнали обо мне?', optional:'· по желанию',
+    name:'Имя', phone:'Телефон (Telegram)', ig:'Instagram', igPh:'ваш ник', comment:'Комментарий', commentPh:'Например: аллергия на краску, хочу более светлый оттенок',
+    eIg:'Укажите ник в Instagram, например nino.beauty.', bad_ig:'Проверьте ник в Instagram.', source:'Откуда вы узнали обо мне?', optional:'· по желанию',
     health:'Если у вас аллергия, гормональный сбой или беременность, пожалуйста, предупредите мастера заранее.',
     r1:'Приём пн–пт с 13:00 до 19:00, в некоторые субботы тоже.', r2:d=>'Запись открыта с завтрашнего дня до '+d+'.',
     r3:'Если планы изменились, предупредите не позже чем за 10 часов.', r4:'Напоминание о визите приходит только в Telegram: после записи откройте бота и нажмите «Старт».',
@@ -419,7 +437,8 @@ const T = {
     skip:'Skip to booking', back:'Back', h1:'Book brows and lashes', sub:'Pick a treatment and a convenient time. You get a confirmation right away.',
     st1:'Treatment', st2:'Time', st3:'Details', title2:'Date and time', title3:'Your details',
     date:'Date', time:'Time', calendar:'Calendar', hideCal:'Hide',
-    name:'Name', phone:'Phone (WhatsApp)', source:'How did you hear about me?', optional:'· optional',
+    name:'Name', phone:'Phone (Telegram)', ig:'Instagram', igPh:'your username', comment:'Comment', commentPh:'For example: allergic to dye, would like a lighter shade',
+    eIg:'Please enter your Instagram username, for example nino.beauty.', bad_ig:'Please check your Instagram username.', source:'How did you hear about me?', optional:'· optional',
     health:'If you have allergies, a hormonal imbalance or are pregnant, please let the master know in advance.',
     r1:'Open Mon to Fri, 13:00 to 19:00, and on some Saturdays.', r2:d=>'Booking is open from tomorrow until '+d+'.',
     r3:'If your plans change, please let me know at least 10 hours in advance.', r4:'Visit reminders come only via Telegram: after booking, open the bot and tap Start.',
@@ -475,6 +494,7 @@ const freeStarts = (day, dur) => day.starts.filter(x => !day.busy.some(b => b[0]
 function applyLang() {
   document.documentElement.lang = LANG;
   document.querySelectorAll('[data-i]').forEach(el => { const v = t(el.dataset.i); if (typeof v === 'string') el.textContent = v; });
+  document.querySelectorAll('[data-ph]').forEach(el => { el.placeholder = t(el.dataset.ph); });
   $('back').setAttribute('aria-label', t('back'));
   document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === LANG));
   $('addrText').textContent = ADDRESS[LANG]; $('addr').href = MAPS;
@@ -730,10 +750,17 @@ function validate() {
   const setErr = (inp, el, msg) => { $(el).textContent = msg; $(inp).setAttribute('aria-invalid', !!msg); if (msg) ok = false; };
   setErr('name', 'nameErr', name.length < 2 ? t('eName') : '');
   setErr('phone', 'phoneErr', phone.length < 9 || phone.length > 15 ? t('ePhone') : '');
+  setErr('ig', 'igErr', igNick() ? '' : t('eIg'));
   return ok;
 }
 $('name').addEventListener('input', () => { if ($('name').getAttribute('aria-invalid') === 'true') validate(); });
 $('phone').addEventListener('input', () => { if ($('phone').getAttribute('aria-invalid') === 'true') validate(); });
+$('ig').addEventListener('input', () => { if ($('ig').getAttribute('aria-invalid') === 'true') validate(); });
+$('phone').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('ig').focus(); } });
+function igNick() {
+  const x = $('ig').value.trim().replace(/^@+/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/[/?#].*$/, '');
+  return /^[A-Za-z0-9._]{1,30}$/.test(x) ? x : '';
+}
 $('name').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('phone').focus(); } });
 $('form').addEventListener('submit', e => { e.preventDefault(); submit(); });
 
@@ -742,7 +769,8 @@ async function submit() {
   if (!validate()) { (document.querySelector('[aria-invalid="true"]') || $('name')).focus(); return; }
   st.sending = true; renderCta(); $('formErr').hidden = true;
   const body = { action: 'book', service: st.svc, zones: st.zones, date: st.date, time: st.time,
-                 name: $('name').value.trim(), phone: $('phone').value, source: st.source, lang: LANG };
+                 name: $('name').value.trim(), phone: $('phone').value, instagram: igNick(), comment: $('comment').value.trim(),
+                 source: st.source, lang: LANG };
   try {
     let res;
     if (!API_URL) { await new Promise(r => setTimeout(r, 700)); res = { ok: true, id: 'demo', botLink: 'https://t.me/so_hryhorieva_bot' }; }
