@@ -205,6 +205,7 @@
   .btn.ghost{background:var(--sel);color:var(--dark)}
   .btn.ghost:hover{background:#F1D3DF}
   .btn .spin{width:18px;height:18px;border-radius:999px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;animation:spin .8s linear infinite}
+  .empty .spin{display:inline-block;width:16px;height:16px;border-radius:999px;border:2px solid #EFDAE0;border-top-color:#82103A;animation:spin .8s linear infinite;vertical-align:-3px;margin-right:8px}
   @keyframes spin{to{transform:rotate(360deg)}}
 
   .bar{position:sticky;bottom:0;z-index:5;margin:20px -20px 0;padding:12px 20px calc(12px + env(safe-area-inset-bottom));background:var(--bg)}
@@ -417,6 +418,7 @@ const T = {
     addonWith:'Добавить депиляцию?', addonWithHint:'+10 ₾ за зону, по времени дольше не будет.', addonOnly:'Сколько зон?', addonOnlyHint:'10 ₾ и 10 минут за каждую зону.',
     noDepil:'Не нужна', zone:z=>z+' '+(z===1?'зона':'зоны'), depilT:'Депиляция', plusDepil:' + депиляция, ',
     full:'Свободного времени пока нет. Загляните позже или напишите мне в Instagram.', dayFull:'В этот день всё занято. Выберите другой день.',
+    loadingT:'Загружаем свободное время…',
     pickDay:'Выберите день выше.', busy:', всё занято', at:' в ', h:' ч', m:' мин',
     kProc:'Процедура', kDate:'Дата', kTime:'Время', kDur:'Длительность', kPrice:'Стоимость', kAddr:'Адрес',
     eName:'Напишите, как к вам обращаться.', ePhone:'Укажите номер полностью, например +995 555 12 34 56.',
@@ -449,6 +451,7 @@ const T = {
     addonWith:'Add hair removal?', addonWithHint:'+10 ₾ per zone, no extra time.', addonOnly:'How many zones?', addonOnlyHint:'10 ₾ and 10 minutes per zone.',
     noDepil:'No, thanks', zone:z=>z+(z===1?' zone':' zones'), depilT:'Hair removal', plusDepil:' + hair removal, ',
     full:'No free slots right now. Please check back later or message me on Instagram.', dayFull:'This day is fully booked. Please choose another day.',
+    loadingT:'Loading available times…',
     pickDay:'Choose a day above.', busy:', fully booked', at:' at ', h:' h', m:' min',
     kProc:'Treatment', kDate:'Date', kTime:'Time', kDur:'Duration', kPrice:'Price', kAddr:'Address',
     eName:'Please enter your name.', ePhone:'Please enter the full number, for example +995 555 12 34 56.',
@@ -516,7 +519,7 @@ function applyLang() {
   $('back').setAttribute('aria-label', t('back'));
   document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === LANG));
   $('addrText').textContent = ADDRESS[LANG]; $('addr').href = MAPS;
-  if (DATA && DATA.days.length) $('r2').textContent = t('r2')(fmtDate(DATA.days[DATA.days.length-1].date, true));
+  if (DATA && DATA.days && DATA.days.length) $('r2').textContent = t('r2')(fmtDate(DATA.days[DATA.days.length-1].date, true));
   render();
 }
 document.querySelectorAll('.lang button').forEach(b => b.onclick = () => { LANG = b.dataset.lang; localStorage.setItem('lang', LANG); applyLang(); });
@@ -572,7 +575,7 @@ function render() {
   });
   if (!DATA) { renderCta(); return; }
   if (s === 1) { renderCats(); renderAddon(); }
-  if (s === 2) { renderDates(); renderCal(); renderTimes(); }
+  if (s === 2) { if (DATA.days) { $('calBtn').hidden = false; renderDates(); renderCal(); renderTimes(); } else renderWait(); }
   if (s === 3) { $('summary3').innerHTML = summaryHtml(true); renderSources(); }
   renderSide(); renderCta();
 }
@@ -647,7 +650,7 @@ function renderAddon() {
 
 /** если выбранные день/время больше не подходят под длительность — сбросить */
 function validateSelection() {
-  const q = quote(); if (!q || !st.date) return;
+  const q = quote(); if (!q || !st.date || !DATA.days) return;
   const day = DATA.days.find(d => d.date === st.date);
   if (!day || !freeStarts(day, q.min).length) { st.date = null; st.time = null; return; }
   if (st.time !== null && !freeStarts(day, q.min).includes(st.time)) st.time = null;
@@ -679,7 +682,7 @@ $('calBtn').onclick = () => { st.cal = !st.cal; renderCal(); };
 function renderCal() {
   const box = $('cal'); box.hidden = !st.cal; $('calBtn').setAttribute('aria-expanded', st.cal);
   $('calBtn').querySelector('span').textContent = st.cal ? t('hideCal') : t('calendar');
-  if (!st.cal || !DATA) return;
+  if (!st.cal || !DATA || !DATA.days) return;
   const q = quote();
   const avail = {}; DATA.days.forEach(d => { if (freeStarts(d, q.min).length) avail[d.date] = true; });
   const months = [...new Set(DATA.days.map(d => d.date.slice(0, 7)))];
@@ -700,6 +703,11 @@ function renderCal() {
   });
 }
 
+function renderWait() {
+  $('dates').innerHTML = ''; $('cal').hidden = true; $('calBtn').hidden = true;
+  $('times').innerHTML = st.loadErr ? `<div class="empty">${t('eLoad')}</div>`
+    : `<div class="empty"><span class="spin" aria-hidden="true"></span>${t('loadingT')}</div>`;
+}
 function renderTimes() {
   const box = $('times'); const q = quote();
   const anyFree = DATA.days.some(d => freeStarts(d, q.min).length);
@@ -827,20 +835,22 @@ function showDone(res, body) {
 }
 
 /* ───── загрузка ───── */
+/* услуги и цены вшиты в сайт, чтобы показывать их сразу; сервер присылает актуальные и они заменяют эти */
+const RULES_LOCAL = { DEPIL_PRICE: 10, DEPIL_MIN: 10, DEPIL_MAX: 3 };
+const SERVICES_LOCAL = [
+  { id:'brow_corr', cat:'Брови', catEn:'Brows', name:'Коррекция бровей', en:'Brow shaping', price:25, min:30 },
+  { id:'brow_lam', cat:'Брови', catEn:'Brows', name:'Ламинирование бровей', en:'Brow lamination', price:60, min:30 },
+  { id:'brow_tint', cat:'Брови', catEn:'Brows', name:'Окрашивание бровей', en:'Brow tinting', price:30, min:30 },
+  { id:'brow_corr_tint', cat:'Брови', catEn:'Brows', name:'Коррекция + окрашивание бровей', en:'Brow shaping + tinting', price:50, min:60 },
+  { id:'brow_lam_corr_tint', cat:'Брови', catEn:'Brows', name:'Ламинирование + коррекция + окрашивание бровей', en:'Brow lamination + shaping + tinting', price:80, min:90 },
+  { id:'lash_tint', cat:'Ресницы', catEn:'Lashes', name:'Окрашивание ресниц', en:'Lash tinting', price:15, min:30 },
+  { id:'lash_lam_tint', cat:'Ресницы', catEn:'Lashes', name:'Ламинирование ресниц + окрашивание + уход', en:'Lash lift + tint + care', price:80, min:60 },
+  { id:'combo_1', cat:'Комплексы', catEn:'Combos', name:'Ламинирование ресниц + окрашивание + уход + коррекция и окрашивание бровей', en:'Lash lift + tint + care + brow shaping and tinting', price:110, min:120 },
+  { id:'combo_2', cat:'Комплексы', catEn:'Combos', name:'Ламинирование ресниц + окрашивание + уход + ламинирование, коррекция и окрашивание бровей', en:'Lash lift + tint + care + brow lamination, shaping and tinting', price:130, min:150 },
+  { id:'depil', cat:'Депиляция', catEn:'Hair removal', name:'Депиляция', en:'Hair removal', price:0, min:0, depilOnly:true },
+];
 function demoData() {
-  const R = { DEPIL_PRICE: 10, DEPIL_MIN: 10, DEPIL_MAX: 3 };
-  const services = [
-    { id:'brow_corr', cat:'Брови', catEn:'Brows', name:'Коррекция бровей', en:'Brow shaping', price:25, min:30 },
-    { id:'brow_lam', cat:'Брови', catEn:'Brows', name:'Ламинирование бровей', en:'Brow lamination', price:60, min:30 },
-    { id:'brow_tint', cat:'Брови', catEn:'Brows', name:'Окрашивание бровей', en:'Brow tinting', price:30, min:30 },
-    { id:'brow_corr_tint', cat:'Брови', catEn:'Brows', name:'Коррекция + окрашивание бровей', en:'Brow shaping + tinting', price:50, min:60 },
-    { id:'brow_lam_corr_tint', cat:'Брови', catEn:'Brows', name:'Ламинирование + коррекция + окрашивание бровей', en:'Brow lamination + shaping + tinting', price:80, min:90 },
-    { id:'lash_tint', cat:'Ресницы', catEn:'Lashes', name:'Окрашивание ресниц', en:'Lash tinting', price:15, min:30 },
-    { id:'lash_lam_tint', cat:'Ресницы', catEn:'Lashes', name:'Ламинирование ресниц + окрашивание + уход', en:'Lash lift + tint + care', price:80, min:60 },
-    { id:'combo_1', cat:'Комплексы', catEn:'Combos', name:'Ламинирование ресниц + окрашивание + уход + коррекция и окрашивание бровей', en:'Lash lift + tint + care + brow shaping and tinting', price:110, min:120 },
-    { id:'combo_2', cat:'Комплексы', catEn:'Combos', name:'Ламинирование ресниц + окрашивание + уход + ламинирование, коррекция и окрашивание бровей', en:'Lash lift + tint + care + brow lamination, shaping and tinting', price:130, min:150 },
-    { id:'depil', cat:'Депиляция', catEn:'Hair removal', name:'Депиляция', en:'Hair removal', price:0, min:0, depilOnly:true },
-  ];
+  const R = RULES_LOCAL, services = SERVICES_LOCAL;
   const days = [], now = new Date();
   for (let i = 1; i <= 24; i++) {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
@@ -859,11 +869,15 @@ async function load() {
 }
 
 /* ───── старт ───── */
-$('cats').innerHTML = [1,2,3,4].map(() => '<div class="card" style="height:64px;margin-bottom:12px;opacity:.6"></div>').join('');
+DATA = { services: SERVICES_LOCAL, rules: RULES_LOCAL, days: null };
 applyLang();
 (async () => {
-  try { DATA = await load(); applyLang(); }
-  catch (e) { $('cats').innerHTML = `<div class="empty">${t('eLoad')}</div>`; }
+  let j = null;
+  for (let a = 0; a < 2 && !j; a++) { try { j = await load(); } catch (e) { if (!a) await new Promise(r => setTimeout(r, 1500)); } }
+  if (!j) { st.loadErr = true; render(); return; }
+  DATA = j;
+  st.svcs = st.svcs.filter(id => DATA.services.some(x => x.id === id));
+  validateSelection(); applyLang();
 })();
 </script>
 </body>
